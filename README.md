@@ -85,6 +85,14 @@ For every batch, the program:
 
 Each operation waits for the previous operation to finish. This creates execution gaps and limits opportunities for overlapping memory transfers with computation.
 
+**Baseline Execution**
+
+![Baseline Execution](screenshots/Baseline_Execution.jpeg)
+
+**Baseline Perfetto Timeline**
+
+![Baseline Perfetto Timeline](screenshots/Baseline_Perfetto_Timeline.jpeg)
+
 ### 5.3 Optimized Implementation
 
 The optimized implementation introduces the following techniques:
@@ -111,6 +119,14 @@ Two GPU memory buffers allow the next batch to be transferred while the current 
 **CUDA Events**
 
 CUDA events coordinate buffer usage and ensure that data is transferred before computation begins and that buffers are not overwritten while still in use.
+
+**Optimized Execution**
+
+![Optimized Execution](screenshots/Optimized_Execution.jpeg)
+
+**Optimized Perfetto Timeline**
+
+![Optimized Perfetto Timeline](screenshots/Optimized_Perfetto_Timeline.jpeg)
 
 ### 5.4 Profiling and Trace Analysis
 
@@ -204,111 +220,4 @@ AI = \frac{\text{FLOPs}}{\text{Bytes transferred}}
 
 The workload's approximate arithmetic intensities are:
 
-| Operation | Arithmetic Intensity |
-|---|---:|
-| GEMM | 249 FLOP/byte |
-| ReLU | 0.125 FLOP/byte |
-| Multiply | 0.125 FLOP/byte |
-| Add | 0.125 FLOP/byte |
-| Reduction | 0.25 FLOP/byte |
-
-GEMM has high arithmetic intensity and is classified as compute-bound. The remaining operations have low arithmetic intensity and are classified as memory-bound.
-
-### 7.4 Bottleneck Analysis
-
-Profiling revealed the following performance limitations:
-
-| Identified Bottleneck | Optimization Applied | Observed Improvement |
-|---|---|---|
-| Pageable host-memory transfers | Pinned host memory | H2D transfer duration reduced from 123.71 ms to 49.76 ms |
-| Sequential copy and computation | Two CUDA streams | 38.58 ms copy-compute overlap |
-| GPU idle periods | Double buffering and event synchronization | Idle-gap duration reduced from 116.36 ms to 1.40 ms |
-| Blocking CPU synchronization | Asynchronous transfers and final synchronization | Improved execution pipelining |
-
-The separate elementwise operations also introduce repeated memory traffic. Kernel fusion using techniques such as `torch.compile` could be explored as a further optimization, but was not implemented in this experiment.
-
-### 7.5 Overall Performance Observation
-
-The optimized implementation demonstrates that reducing memory-transfer overhead alone is not sufficient; efficient scheduling of data movement and computation is also important.
-
-The combination of pinned memory, CUDA streams, double buffering and event synchronization improved workload throughput and reduced idle periods.
-
-The matrix multiplication operation remained the dominant compute-intensive component, while memory-bound operations continued to contribute to overall execution time.
-
-## 8. Troubleshooting
-
-| Problem | Cause | Resolution |
-|---|---|---|
-| CUDA unavailable | Outdated driver or CPU-only PyTorch installation | Update the NVIDIA driver and install a CUDA-compatible PyTorch build. |
-| CUDA out of memory | Batch size exceeds available GPU memory | Reduce the workload using `--rows 8192` or `--rows 4096`. |
-| No kernels found in trace | CUPTI initialization or profiler issue | Update the GPU driver and close other profiling applications. |
-| Optimized execution is not faster | Pinned transfers are not being used effectively or GPU contention exists | Verify transfer types, close other GPU applications and use high-performance power mode. |
-| Copy and computation do not overlap | GPU or driver limitations, including some Windows WDDM configurations | Verify stream and event synchronization and report the observed behavior. |
-| NVIDIA-SMI log has insufficient samples | Workload execution is too short | Increase the batch count, for example `--batches 400`. |
-| Checksums differ significantly | Incorrect event synchronization or unsafe buffer reuse | Verify the `copied` and `freed` CUDA events in the optimized implementation. |
-
-### Diagnostic Commands
-
-Check CUDA availability:
-
-```bash
-python -c "import torch; print(torch.cuda.is_available())"
-```
-
-Display the GPU model:
-
-```bash
-nvidia-smi
-```
-
-Check the PyTorch and CUDA versions:
-
-```bash
-python -c "import torch; print(torch.__version__, torch.version.cuda)"
-```
-
-Run a smaller workload:
-
-```bash
-python gpu_workload.py --mode baseline --rows 8192
-```
-
-## 9. Execution
-
-Run the baseline implementation:
-
-```bash
-python gpu_workload.py --mode baseline --profile
-```
-
-Run the optimized implementation:
-
-```bash
-python gpu_workload.py --mode optimized --profile
-```
-
-Analyze both profiler traces:
-
-```bash
-python analyze_trace.py trace_baseline.json trace_optimized.json
-```
-
-Monitor GPU utilization during execution:
-
-```bash
-nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -lms 100
-```
-
-The generated trace files can be opened using [Perfetto](https://ui.perfetto.dev/) to inspect GPU kernel activity, memory transfers and execution overlap.
-
-## 10. Conclusion
-
-This experiment successfully demonstrates GPU profiling and performance optimization using PyTorch and CUDA.
-
-The baseline implementation experienced significant memory-transfer overhead and limited overlap between data movement and computation.
-
-The optimized implementation introduced pinned host memory, asynchronous transfers, CUDA streams, double buffering and CUDA events to improve execution efficiency.
-
-On the NVIDIA GeForce RTX 5060 Ti, the measured execution time decreased from 4.316 seconds to 1.949 seconds, achieving approximately 2.21× speed-up. Profiler-derived GPU utilization increased from 45.6% to 86.4%, and host-to-device transfer duration decreased from 123.71 ms to 49.76 ms.
-
-The experiment demonstrates how profiling-driven optimization, efficient memory management and concurrent GPU execution can improve overall workload performance.
+| Operation
