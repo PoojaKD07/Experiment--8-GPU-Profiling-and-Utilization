@@ -1,15 +1,6 @@
-# GPU Profiling and Utilization Optimization
+# Experiment-8 GPU Profiling and Utilization Optimization
 ### Performance Analysis of Baseline and CUDA-Optimized Workloads
 
-**Institution:** KLE Technological University  
-**Experiment:** 7 — Profiling and GPU Utilization  
-**GPU:** NVIDIA GeForce RTX 5060 Ti  
-**Framework:** PyTorch with CUDA  
-**Programming Language:** Python  
-**Profiler:** PyTorch Profiler  
-**Timeline Visualization:** Perfetto
-
----
 
 ## 1. Abstract
 
