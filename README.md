@@ -27,15 +27,15 @@ PyTorch Profiler and Perfetto are used to analyze GPU kernel execution, memory t
 
 ## 3. Technology Stack
 
-| Component | Technology |
-|---|---|
-| Programming Language | Python 3.12 |
-| GPU | NVIDIA GeForce RTX 5060 Ti |
-| Deep Learning Framework | PyTorch |
-| GPU Computing | CUDA |
-| Profiling | PyTorch Profiler |
-| Timeline Visualization | Perfetto |
-| GPU Monitoring | NVIDIA-SMI |
+| Component               | Technology                 |
+| ----------------------- | -------------------------- |
+| Programming Language    | Python 3.12                |
+| GPU                     | NVIDIA GeForce RTX 5060 Ti |
+| Deep Learning Framework | PyTorch                    |
+| GPU Computing           | CUDA                       |
+| Profiling               | PyTorch Profiler           |
+| Timeline Visualization  | Perfetto                   |
+| GPU Monitoring          | NVIDIA-SMI                 |
 
 ## 4. Project Architecture
 
@@ -85,11 +85,7 @@ For every batch, the program:
 
 Each operation waits for the previous operation to finish. This creates execution gaps and limits opportunities for overlapping memory transfers with computation.
 
-**Baseline Execution**
-
 ![Baseline Execution](screenshots/Baseline_Execution.jpeg)
-
-**Baseline Perfetto Timeline**
 
 ![Baseline Perfetto Timeline](screenshots/Baseline_Perfetto_Timeline.jpeg)
 
@@ -120,11 +116,7 @@ Two GPU memory buffers allow the next batch to be transferred while the current 
 
 CUDA events coordinate buffer usage and ensure that data is transferred before computation begins and that buffers are not overwritten while still in use.
 
-**Optimized Execution**
-
 ![Optimized Execution](screenshots/Optimized_Execution.jpeg)
-
-**Optimized Perfetto Timeline**
 
 ![Optimized Perfetto Timeline](screenshots/Optimized_Perfetto_Timeline.jpeg)
 
@@ -165,59 +157,5 @@ The following results were obtained from the RTX 5060 Ti workstation.
 
 ### 7.1 Execution Performance
 
-| Metric | Baseline | Optimized |
-|---|---:|---:|
-| Total execution time | 4.316 s | 1.949 s |
-| Average time per batch | 21.58 ms | 9.74 ms |
-| Throughput | 46.3 batches/s | 102.6 batches/s |
-| Number of batches | 200 | 200 |
-| Batch size | 67 MB | 67 MB |
-| Checksum | 4.198830 × 10⁹ | 4.198830 × 10⁹ |
-
-**Performance improvement:**
-
-- Speed-up: 2.21×
-- Execution-time reduction: 54.8%
-- Throughput improvement: approximately 121.6%
-
-The matching checksums indicate that the optimization preserved the computational output for the measured workload.
-
-### 7.2 GPU Profiling Results
-
-| Profiling Metric | Baseline | Optimized |
-|---|---:|---:|
-| Profiled activity window | 248.14 ms | 108.86 ms |
-| Kernel busy time | 113.10 ms | 94.06 ms |
-| GPU utilization (busy/span) | 45.6% | 86.4% |
-| Memory-copy busy time | 123.77 ms | 49.82 ms |
-| Copy-compute overlap | 0.00 ms | 38.58 ms |
-| Idle gaps above 50 µs | 116.36 ms | 1.40 ms |
-| H2D transfer duration | 123.71 ms | 49.76 ms |
-
-The profiler-derived GPU utilization increased from 45.6% to 86.4%.
-
-Memory-copy duration also decreased significantly, while the optimized implementation achieved 38.58 ms of overlap between memory transfers and kernel execution.
-
-*Note: Profiler-derived utilization is calculated as kernel busy time divided by the profiled activity window. It is distinct from the NVIDIA-SMI utilization measurement and from total workload execution time.*
-
-### 7.3 Kernel Performance Analysis
-
-The workload contains computationally intensive and memory-intensive GPU operations.
-
-| Kernel | Baseline (ms) | Optimized (ms) | Classification |
-|---|---:|---:|---|
-| GEMM | 62.51 | 61.42 | Compute-bound |
-| ReLU | 17.34 | 10.96 | Memory-bound |
-| Multiply | 15.88 | 10.41 | Memory-bound |
-| Add | 15.38 | 9.90 | Memory-bound |
-| Reduction | 1.99 | 1.37 | Memory-bound |
-
-Arithmetic intensity determines whether an operation is compute-bound or memory-bound.
-
-\[
-AI = \frac{\text{FLOPs}}{\text{Bytes transferred}}
-\]
-
-The workload's approximate arithmetic intensities are:
-
-| Operation
+| Metric                 | Baseline       | Optimized       |
+| ---------------------- | -------------- |
