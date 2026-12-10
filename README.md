@@ -74,15 +74,17 @@ The experiment was performed in two stages.
 
 ### 5.1 Baseline Execution
 
-The original GPU workload was executed without the memory-transfer and stream optimizations.
+The original GPU workload was executed without memory-transfer and stream optimizations.
 
-The baseline implementation used pageable host memory for host-to-device transfers. The workload was profiled to identify:
+The baseline implementation used pageable host memory for host-to-device transfers.
+
+The workload was profiled to identify:
 
 - GPU kernel execution time.
 - Host-to-device memory-copy time.
 - Device-to-host memory-copy time.
 - GPU idle periods.
-- GPU activity and utilization within the profiled window.
+- GPU activity within the profiled window.
 
 The generated profiler trace was saved as `trace_baseline.json`.
 
@@ -94,9 +96,9 @@ The optimization techniques included:
 
 - **Pinned host memory:** Host memory was pinned to support more efficient asynchronous transfers.
 - **Asynchronous transfers:** Memory transfers were issued asynchronously where supported.
-- **CUDA streams:** Multiple CUDA streams were used to coordinate GPU operations.
-- **Double buffering:** Data buffers were used in a pipeline to reduce unnecessary waiting between data transfer and computation.
-- **CUDA events:** Events were used to coordinate execution and synchronization.
+- **CUDA streams:** Separate CUDA streams were used to coordinate data transfers and computation.
+- **Double buffering:** Two device buffers were used to allow data transfer and computation to overlap.
+- **CUDA events:** Events were used to coordinate execution and prevent buffer conflicts.
 
 The optimized profiler trace was saved as `trace_optimized.json`.
 
@@ -111,17 +113,97 @@ Perfetto was used to inspect the execution timeline and observe the relationship
 | Parameter | Value |
 |---|---:|
 | GPU | NVIDIA GeForce RTX 5060 Ti |
-| Batch size | 67 MB |
+| Batch size | Approximately 67 MB |
 | Number of batches | 200 |
 | Baseline memory type | Pageable host memory |
 | Optimized memory type | Pinned host memory |
 | Execution modes | Baseline and Optimized |
 
-## 7. Results and Observations
+## 7. Expected Output
 
-### 7.1 Workload Execution Comparison
+According to the Experiment 7 lab manual, the following outputs are expected from the experiment.
+
+### 7.1 Execution Output
+
+The baseline and optimized programs should display:
+
+- GPU model.
+- Execution mode.
+- Number of batches.
+- Total execution time.
+- Average time per batch.
+- Throughput in batches per second.
+- Checksum of the computed results.
+
+Both implementations should produce matching checksums, allowing small differences in the last digits due to floating-point calculations.
+
+### 7.2 Profiling Output
+
+The profiling analyzer should report:
+
+- Profiled activity window.
+- Kernel busy time.
+- GPU utilization calculated as kernel busy time divided by the profiled window.
+- Memory-copy busy time.
+- Copy and kernel overlap duration.
+- Number of idle gaps greater than 50 microseconds.
+- Total duration of those idle gaps.
+- Kernel names, execution counts and execution times.
+- Memory-copy operation names and execution times.
+
+### 7.3 Required Result Tables
+
+**Table 1 – GPU Utilization and Runtime Comparison**
+
+| Metric | Baseline | Optimized |
+|---|---|---|
+| GPU model | | |
+| Total execution time (s) | | |
+| Time per batch (ms) | | |
+| Throughput (batches/s) | | |
+| NVIDIA-SMI average utilization (%) | | |
+| Kernel busy / window (%) | | |
+| Idle gaps (>50 µs) | | |
+| Copy overlapped with kernels (ms) | | |
+| Checksum | | |
+
+**Table 2 – Kernel Classification**
+
+| Kernel | Calls | Total execution time | Arithmetic intensity | Classification |
+|---|---:|---:|---:|---|
+| GEMM | | | Approximately 249 FLOP/byte | Compute-bound |
+| ReLU | | | 0.125 FLOP/byte | Memory-bound |
+| Multiply | | | 0.125 FLOP/byte | Memory-bound |
+| Add | | | 0.125 FLOP/byte | Memory-bound |
+| Sum reduction | | | 0.25 FLOP/byte | Memory-bound |
+
+### 7.4 Required Screenshots
+
+The following evidence should be included:
+
+1. Baseline execution output.
+2. Optimized execution output.
+3. Baseline Perfetto timeline showing memory transfers and kernel execution.
+4. Optimized Perfetto timeline showing copy-compute overlap.
+5. Baseline versus optimized trace-analysis comparison.
+
+### 7.5 Bottlenecks and Optimization Evidence
+
+The experiment should identify the following potential bottlenecks:
+
+| Bottleneck | Optimization |
+|---|---|
+| Pageable host memory transfers | Use pinned host memory with `pin_memory()` |
+| Sequential copy and computation | Use two CUDA streams |
+| Repeated waiting between batches | Use double buffering and CUDA events |
+| Blocking CPU synchronization | Use asynchronous device-to-host transfers and synchronize at the end |
+| Multiple memory-bound elementwise operations | Consider kernel fusion as further optimization |
+
+## 8. Results and Observations
 
 The following values were obtained from the workload execution outputs.
+
+### 8.1 Workload Execution Comparison
 
 | Metric | Baseline | Optimized |
 |---|---:|---:|
@@ -139,7 +221,7 @@ The following values were obtained from the workload execution outputs.
 - Throughput increased from 46.3 to 102.6 batches per second.
 - Both implementations produced the same checksum, indicating matching output for the measured workload.
 
-### 7.2 GPU Profiling Observation Table
+### 8.2 GPU Profiling Observation Table
 
 The following table summarizes the trace-analysis results.
 
@@ -155,11 +237,11 @@ The following table summarizes the trace-analysis results.
 | Host-to-device transfer duration | 123.71 ms | 49.76 ms |
 | Host-to-device transfer calls | 10 | 10 |
 
-**Note:** GPU utilization in this table is calculated from the profiler's kernel-busy time divided by the profiled activity-window duration. It is not the same measurement as the utilization percentage reported by NVIDIA-SMI.
+**Note:** GPU utilization in this table is calculated from profiler kernel-busy time divided by the profiled activity-window duration. It is not the same measurement as the utilization percentage reported by NVIDIA-SMI.
 
-The profiled activity window is also different from the total workload execution time reported in Section 7.1.
+The profiled activity window is also different from the total workload execution time.
 
-### 7.3 Kernel-Level Observations
+### 8.3 Kernel-Level Observations
 
 The trace analysis identified matrix multiplication, elementwise operations, and reduction operations.
 
@@ -173,9 +255,35 @@ The trace analysis identified matrix multiplication, elementwise operations, and
 
 The GEMM kernel represents the major compute-intensive operation. Its execution time remained relatively similar between the two runs.
 
-The elementwise and reduction kernels were classified as memory-bound in the trace-analysis output.
+The elementwise and reduction kernels were classified as memory-bound.
 
-### 7.4 Memory Transfer Observations
+### 8.4 Arithmetic Intensity Analysis
+
+Arithmetic intensity is the ratio of floating-point operations performed to the number of bytes transferred from GPU memory.
+
+\[
+AI = \frac{\text{FLOPs}}{\text{Bytes moved}}
+\]
+
+The classification is determined by comparing arithmetic intensity with the GPU's ridge point.
+
+\[
+\text{Ridge Point} =
+\frac{\text{Peak FP32 FLOP/s}}
+{\text{Peak Memory Bandwidth}}
+\]
+
+According to the lab manual:
+
+- GEMM: Approximately 249 FLOP/byte – Compute-bound.
+- ReLU: 0.125 FLOP/byte – Memory-bound.
+- Multiply: 0.125 FLOP/byte – Memory-bound.
+- Add: 0.125 FLOP/byte – Memory-bound.
+- Sum reduction: 0.25 FLOP/byte – Memory-bound.
+
+The manual's sample ridge point is approximately 35 FLOP/byte. The actual RTX 5060 Ti ridge point should be calculated using its applicable hardware specifications.
+
+### 8.5 Memory Transfer Observations
 
 **Baseline:**
 
@@ -193,29 +301,38 @@ The elementwise and reduction kernels were classified as memory-bound in the tra
 
 These observations indicate that pinned memory and asynchronous execution helped reduce transfer overhead and improve GPU activity.
 
-## 8. Perfetto Timeline Analysis
+## 9. Bottlenecks Found and Fixes Applied
+
+| No. | Bottleneck found | Fix applied | Observed result |
+|---|---|---|---|
+| 1 | Pageable host memory transfers | Allocated pinned host memory using `pin_memory()` | H2D transfer time reduced from 123.71 ms to 49.76 ms |
+| 2 | Sequential memory copies and kernel execution | Used two CUDA streams and double buffering | 38.58 ms of copy-compute overlap |
+| 3 | GPU idle periods between operations | Prefetched the next batch while processing the current batch | Idle-gap duration reduced from 116.36 ms to 1.40 ms |
+| 4 | Memory-bound elementwise operations | Identified as candidates for further kernel fusion | Further optimization not implemented in this experiment |
+
+## 10. Perfetto Timeline Analysis
 
 Perfetto was used to visualize the GPU execution timeline and inspect the relationship between memory transfers and kernel execution.
 
-### 8.1 Baseline Timeline
+### 10.1 Baseline Timeline
 
 ![Baseline Perfetto Timeline](screenshots/Baseline_Perfetto_Timeline.jpeg)
 
 The baseline timeline shows pageable host-to-device memory transfer activity. The execution has less overlap between memory transfers and GPU computation.
 
-### 8.2 Optimized Timeline
+### 10.2 Optimized Timeline
 
 ![Optimized Perfetto Timeline](screenshots/Optimized_Perfetto_Timeline.jpeg)
 
 The optimized timeline shows pinned-memory transfer activity and the use of CUDA execution streams. The trace analysis reports 38.58 ms of copy and kernel overlap.
 
-### 8.3 Trace Analysis Comparison
+### 10.3 Trace Analysis Comparison
 
 ![Trace Analysis Comparison](screenshots/Trace_Analysis_Comparison.jpeg)
 
 The comparison shows the reduction in memory-copy duration and idle time, together with the increase in profiler-derived GPU utilization.
 
-## 9. Performance Analysis
+## 11. Performance Analysis
 
 The baseline workload required 4.316 seconds to complete, whereas the optimized workload required 1.949 seconds.
 
@@ -231,7 +348,62 @@ The profiling results also show that:
 
 The results indicate that improving memory-transfer behavior and overlapping data movement with computation can significantly improve overall GPU workload performance.
 
-## 10. Conclusion
+## 12. Troubleshooting
+
+The following table covers common problems encountered during GPU profiling and CUDA execution.
+
+| Problem | Possible cause | Solution |
+|---|---|---|
+| `torch.cuda.is_available()` returns `False` | Outdated GPU driver or CPU-only PyTorch installation | Update the NVIDIA driver and install a CUDA-compatible PyTorch build |
+| CUDA out of memory | GPU memory is insufficient for the selected batch size | Reduce batch size using `--rows 8192` or `--rows 4096` |
+| No kernels found in trace | Profiler or CUPTI initialization problem | Update the GPU driver, close other profiler sessions and retry |
+| CUPTI error | Driver compatibility or profiler conflict | Close other Python/GPU profiling applications and retry |
+| Optimized execution is not faster | Pinned transfers are not being used effectively, or another application is using the GPU | Verify pinned-memory transfer names, close other GPU applications and use high-performance power mode |
+| Copy and kernels do not overlap | GPU or driver mode limits concurrent execution | Check CUDA stream usage, event synchronization and driver limitations; report the observed result |
+| NVIDIA-SMI log contains very few samples | Execution is too short for sufficient monitoring samples | Increase the number of batches, for example using `--batches 400` |
+| Checksums differ significantly | Incorrect stream synchronization or buffer reuse | Verify `copied` and `freed` CUDA events and restore the original `run_optimized()` implementation |
+| Python cannot import torch | PyTorch is not installed in the active Python environment | Activate the correct environment and install PyTorch |
+| Python cannot import required modules | Missing dependencies or incorrect environment | Install the required packages in the active environment |
+
+### 12.1 Useful Diagnostic Commands
+
+Check Python version:
+
+```bash
+python --version
+```
+
+Check NVIDIA GPU and driver:
+
+```bash
+nvidia-smi
+```
+
+Check CUDA availability in PyTorch:
+
+```bash
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CUDA unavailable')"
+```
+
+Check PyTorch version:
+
+```bash
+python -c "import torch; print(torch.__version__)"
+```
+
+Check CUDA version supported by the installed PyTorch build:
+
+```bash
+python -c "import torch; print(torch.version.cuda)"
+```
+
+Run with a smaller workload if GPU memory is insufficient:
+
+```bash
+python gpu_workload.py --mode baseline --rows 8192
+```
+
+## 13. Conclusion
 
 The experiment successfully demonstrated GPU profiling and utilization optimization using PyTorch, CUDA, PyTorch Profiler, and Perfetto.
 
@@ -243,7 +415,7 @@ The measured workload execution time decreased from 4.316 seconds to 1.949 secon
 
 Therefore, the experiment demonstrates that efficient memory management and overlapping data transfers with GPU computation can improve GPU utilization and overall workload performance.
 
-## 11. Reproducibility
+## 14. Reproducibility
 
 Run the baseline workload:
 
@@ -263,9 +435,25 @@ Analyze both traces:
 python analyze_trace.py trace_baseline.json trace_optimized.json
 ```
 
+For NVIDIA-SMI monitoring, open another terminal.
+
+Baseline monitoring:
+
+```bash
+nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -lms 100 > smi_baseline.csv
+```
+
+Optimized monitoring:
+
+```bash
+nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -lms 100 > smi_optimized.csv
+```
+
+Stop monitoring with `Ctrl+C` after the respective workload finishes.
+
 Open the generated JSON trace files in Perfetto to inspect the execution timeline.
 
-## 12. Tools and Technologies
+## 15. Tools and Technologies
 
 - Python
 - PyTorch
@@ -274,5 +462,3 @@ Open the generated JSON trace files in Perfetto to inspect the execution timelin
 - PyTorch Profiler
 - Perfetto
 - NVIDIA-SMI
-
----
